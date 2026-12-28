@@ -449,12 +449,48 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 // that was lazily allocated in sys_sbrk().
 // returns 0 if va is invalid or already mapped, or if
 // out of physical memory, and physical address if successful.
+
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
-  // TODO(C2): implement lazy allocation on page fault.
-  return 0;
+  // 1. Check whether the virtual address is valid.
+  struct proc *p = myproc();
+
+  if(va >= p->sz || va >= MAXVA)
+    return 0;
+
+  // 2. Align the virtual address to the page boundary.
+  uint64 va0 = PGROUNDDOWN(va);
+
+  // 3. Check whether the page is already mapped.
+  pte_t *pte = walk(pagetable, va0, 0);
+
+  if(pte != 0 && (*pte & PTE_V))
+    return 0;
+
+  // 4. Allocate a physical page.
+  char *mem = kalloc();
+
+  if(mem == 0)
+    return 0;
+
+  // 5. Initialize the newly allocated page.
+  memset(mem, 0, PGSIZE);
+
+  // 6. Map the virtual page to the physical page.
+  if(mappages(pagetable, va0, PGSIZE,
+              (uint64)mem, PTE_R | PTE_W | PTE_U) != 0) {
+    kfree(mem);
+    return 0;
+  }
+
+  // The read argument is reserved for access-type handling.
+  (void)read;
+
+  // 7. Return the aligned virtual address on success.
+  return va0;
 }
+
 
 int
 ismapped(pagetable_t pagetable, uint64 va)
