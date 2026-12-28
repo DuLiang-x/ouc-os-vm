@@ -469,35 +469,83 @@ ismapped(pagetable_t pagetable, uint64 va)
 }
 
 // TODO: Print the page table.
+
 static void
-vmprint_walk(pagetable_t pagetable,int level)
+vmprint_walk(pagetable_t pagetable, int level)
 {
   for(int i = 0; i < 512; i++){
     pte_t pte = pagetable[i];
-    
-    // Skip invalid page table entries.
+
+    // 1. 跳过无效页表项
     if((pte & PTE_V) == 0)
       continue;
-    // TODO:
-    // Print indentation according to the current level.
 
-    // TODO:
-    // Print the PTE index, PTE value and physical address.
+    // 2. 打印层级缩进
+    // 每一级增加一个 ".."
+    for(int j = 0; j <= level; j++){
+      printf("..");
+    }
 
-    // TODO:
-    // Determine whether this PTE points to a lower-level
-    // page table or represents a leaf mapping.
+    // 3. 获取物理地址
+    uint64 pa = PTE2PA(pte);
 
-    // TODO:
-    // If this PTE points to a lower-level page table,
-    // recursively print that page table.
+    // 4. 打印页表索引、PTE 和物理地址
+    printf("%d: Pte %p PA %p\n", i, (void*)pte, (void*)pa);
+
+    // 5. 判断是否为叶子页表项
+    // 如果没有 R、W、X 权限，说明它指向下一级页表
+    if((pte & (PTE_R | PTE_W | PTE_X)) == 0){
+
+      // 6. 递归遍历下一级页表
+      vmprint_walk((pagetable_t)pa, level + 1);
+    }
   }
 }
+
+
 
 void
 vmprint(pagetable_t pagetable)
 {
+  if(pagetable == 0)
+    return;
+
   printf("===OUC===c1: Print Page table ===\n");
-  printf("\nTODO: <vm.c> Printing the Page table %p\n", pagetable);
+  printf("Printing the Page table %p\n", pagetable);
+
   vmprint_walk(pagetable, 0);
+}
+
+int
+vmlookup(pagetable_t pagetable, uint64 va)
+{
+  printf("VA : %p\n", (void *)va);
+
+  // Check whether the virtual address is valid.
+  if(va >= MAXVA){
+    printf("Invalid virtual address\n");
+    return -1;
+  }
+
+  // Find the corresponding PTE.
+  pte_t *pte = walk(pagetable, va, 0);
+
+  // Check whether the page is mapped.
+  if(pte == 0 || (*pte & PTE_V) == 0 ||
+     (*pte & (PTE_R | PTE_W | PTE_X)) == 0){
+    printf("Virtual address is not mapped\n");
+    return -1;
+  }
+
+  // Calculate physical page address and offset.
+  uint64 pa_page = PTE2PA(*pte);
+  uint64 offset = va & (PGSIZE - 1);
+  uint64 pa = pa_page + offset;
+
+  printf("PTE     : %p\n", (void *)*pte);
+  printf("PA page : %p\n", (void *)pa_page);
+  printf("Offset  : %p\n", (void *)offset);
+  printf("PA      : %p\n", (void *)pa);
+
+  return 0;
 }
